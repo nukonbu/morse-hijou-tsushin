@@ -139,6 +139,9 @@ footer{max-width:860px;margin:0 auto;padding:0 10px 26px;color:var(--muted);font
       <label>コールサイン <input type="text" id="callsignInput" maxlength="10" placeholder="JA1XXX"></label>
       <label>速度 <span id="wpmLabel">18</span> WPM
         <input type="range" id="wpmRange" min="8" max="35" value="18"></label>
+      <label>音量 <span id="volumeLabel">50</span>%
+        <input type="range" id="volumeRange" min="0" max="100" value="50" aria-label="音量"></label>
+      <button class="btn small" id="muteBtn" type="button" aria-pressed="false">消音</button>
       <button class="btn small" id="saveSettingsBtn">設定を保存</button>
       <button class="btn small primary" id="tutorialBtn">チュートリアル</button>
     </div>
@@ -342,7 +345,7 @@ const NIGHTS=[
 
 /* ================= State (localStorage) ================= */
 const LS_KEY="morseHijouStaticV1";
-let state={callsign:"",wpm:18,tutorialDone:false,nightsDone:{},qsoLog:[],freeBest:0,
+let state={callsign:"",wpm:18,volume:50,muted:false,tutorialDone:false,nightsDone:{},qsoLog:[],freeBest:0,
   practice:{rxOk:0,rxTry:0,keyOk:0,keyTry:0,quizOk:0,quizTry:0}};
 try{const s=localStorage.getItem(LS_KEY); if(s) state=Object.assign(state,JSON.parse(s));}catch(e){}
 function save(){ try{localStorage.setItem(LS_KEY,JSON.stringify(state));}catch(e){} }
@@ -356,8 +359,11 @@ function addLog(txt){ state.qsoLog.unshift(new Date().toLocaleString("ja-JP")+"�
 
 /* ================= Audio engine ================= */
 let AC=null, masterGain=null;
+function volumeGain(){ const v=Number(state.volume); const clamped=Number.isFinite(v)?Math.min(100,Math.max(0,v)):50;
+  return state.muted?0:clamped/100; }
+function applyVolume(){ if(masterGain&&AC) masterGain.gain.setTargetAtTime(volumeGain(),AC.currentTime,0.01); }
 function ac(){ if(!AC){ const Ctx=window.AudioContext||window.webkitAudioContext; AC=new Ctx();
-  masterGain=AC.createGain(); masterGain.gain.value=0.5; masterGain.connect(AC.destination);} 
+  masterGain=AC.createGain(); masterGain.gain.value=volumeGain(); masterGain.connect(AC.destination);} 
   if(AC.state==="suspended") AC.resume(); return AC; }
 function makeNoiseBuffer(ctx){ const len=ctx.sampleRate*2, buf=ctx.createBuffer(1,len,ctx.sampleRate),
   d=buf.getChannelData(0); for(let i=0;i<len;i++) d[i]=Math.random()*2-1; return buf; }
@@ -492,9 +498,18 @@ document.querySelectorAll(".nav button").forEach(b=>b.addEventListener("click",(
 $("callsignInput").value=state.callsign||"";
 $("wpmRange").value=state.wpm; $("wpmLabel").textContent=state.wpm;
 $("wpmRange").addEventListener("input",()=>{ $("wpmLabel").textContent=$("wpmRange").value; });
+function syncVolumeUI(){ const v=Number(state.volume); state.volume=Number.isFinite(v)?Math.min(100,Math.max(0,v)):50;
+  $("volumeRange").value=state.volume; $("volumeLabel").textContent=state.volume;
+  $("muteBtn").textContent=state.muted?"消音解除":"消音";
+  $("muteBtn").setAttribute("aria-pressed",state.muted?"true":"false"); }
+$("volumeRange").addEventListener("input",()=>{ state.volume=parseInt($("volumeRange").value,10);
+  if(state.volume>0) state.muted=false; syncVolumeUI(); applyVolume(); save(); });
+$("muteBtn").addEventListener("click",()=>{ state.muted=!state.muted; syncVolumeUI(); applyVolume(); save(); });
+syncVolumeUI();
 $("saveSettingsBtn").addEventListener("click",()=>{
   state.callsign=$("callsignInput").value.trim().toUpperCase();
-  state.wpm=parseInt($("wpmRange").value,10); save();
+  state.wpm=parseInt($("wpmRange").value,10);
+  state.volume=parseInt($("volumeRange").value,10); save();
   lcd("設定を保存した。"+(state.callsign?(" コールサイン "+state.callsign):""));
 });
 function updateTutorialBtn(){ $("tutorialBtn").textContent=state.tutorialDone?"チュートリアル（復習する）":"チュートリアル"; }
