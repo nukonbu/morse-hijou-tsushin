@@ -115,6 +115,16 @@ select{background:#0d1119;border:1px solid var(--line);color:var(--text);border-
   line-height:2;word-break:break-all;}
 .miclevel{height:14px;background:#0d1119;border:1px solid var(--line);border-radius:4px;overflow:hidden;}
 .miclevel i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#39ff7a,#ffb347,#ff5a5a);}
+.cheatsheet{background:#101827;border:1px dashed var(--amber);border-radius:6px;padding:10px;margin:10px 0;line-height:1.65;}
+.cheatsheet h4{margin:4px 0 6px;color:var(--amber);font-size:14px;}
+.cheatsheet p{margin:5px 0;}
+.cheatsheet .flow{background:#0d1119;border:1px solid var(--line);border-radius:5px;padding:8px;}
+.cheatsheet .next{font-size:17px;color:#fff;}
+.cheatsheet .code{font-family:"Courier New",monospace;color:var(--amber);letter-spacing:.12em;word-break:break-all;}
+.cheatsheet .mini-chart{display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:5px;margin-top:6px;}
+.cheatsheet .mini-chart div{background:#0d1119;border:1px solid var(--line);border-radius:5px;padding:5px;text-align:center;}
+.cheatsheet .mini-chart b{display:block;font-size:15px;}
+.cheatsheet .mini-chart span{font-family:"Courier New",monospace;color:var(--amber);font-size:12px;}
 .stepdots{display:flex;gap:6px;margin:8px 0;}
 .stepdots i{width:26px;height:8px;border-radius:4px;background:#2a3242;}
 .stepdots i.on{background:var(--accent);}
@@ -776,20 +786,47 @@ function renderTut(){
     $("tutNext").addEventListener("click",()=>{tutStep=4;renderTut();});
   }
   else if(tutStep===4){
-    body.innerHTML="<h3>ステップ5/6 ― ミニ交信</h3><p>本編と同じ流れで、小さな交信を1回やってみよう。まず相手のCQをコピー。</p>"+
-      "<button class='btn primary' id='tutMiniPlay'>▶ 再生</button>"+
+    let cheatOn=true, miniPhase="copy";
+    const incomingText="CQ DE JA1ABC K", replyText="R 73";
+    const codeText=t=>t.split("").map(ch=>ch===" "?" / ":(MORSE_EN[ch]||"").replace(/\./g,"・").replace(/-/g,"－")).join(" ");
+    const cheatChars=["C","Q","D","E","J","A","1","B","K","R","7","3"];
+    const cheatHTML=()=>"<div class='cheatsheet' id='tutCheatSheet'>"+
+      "<h4>📋 カンペ（ステップ5専用）</h4>"+
+      "<p><b>交信全体の流れ</b></p><div class='flow'>相手：<span class='code'>"+incomingText+"</span><br>"+
+      "あなた：まず上の文を聞き取り欄へ入力 →「答え合わせ」<br>"+
+      "あなた（KEYで送信）：<span class='code'>"+replyText+"</span></div>"+
+      "<p><b>相手がいま送ったもの：</b><span class='next'>"+incomingText+"</span></p>"+
+      (miniPhase==="copy"
+        ?"<p><b>次にやること：</b><span class='next'>聞き取り欄に「"+incomingText+"」と入力して、「答え合わせ」を押す</span></p>"+
+          "<p><b>入力する文の符号：</b><br><span class='code'>"+codeText(incomingText)+"</span></p>"
+        :"<p><b>次にKEYで送るもの：</b><span class='next'>"+replyText+"</span></p>"+
+          "<p><b>送る符号：</b><br><span class='code'>"+codeText(replyText)+"</span></p>"+
+          "<p>R＝了解、73＝さようなら、です。文字の間を少し空けて打てば大丈夫です。</p>")+
+      "<p><b>この交信で使う文字のミニ符号表</b></p><div class='mini-chart'>"+
+      cheatChars.map(ch=>"<div><b>"+ch+"</b><span>"+MORSE_EN[ch].replace(/\./g,"・").replace(/-/g,"－")+"</span></div>").join("")+
+      "</div></div>";
+    body.innerHTML="<h3>ステップ5/6 ― ミニ交信</h3><p>本編と同じ流れで、小さな交信を1回やってみよう。ここでは無理をしなくて大丈夫。相手の信号はゆっくり（10WPM）流れ、何度でも聞き直せる。カンペを見ながら進めてよい。</p>"+
+      "<button class='btn primary' id='tutMiniPlay'>▶ ゆっくり再生</button> <button class='btn' id='tutMiniReplay'>↻ もう一度聞く（何度でもOK）</button> "+
+      "<button class='btn' id='tutCheatToggle' aria-expanded='true'>カンペを隠す</button>"+
+      "<div id='tutCheatWrap'>"+cheatHTML()+"</div>"+
       "<div style='margin-top:10px'><input type='text' class='wide' id='tutMiniInput' placeholder='聞き取った文字'></div>"+
       "<div style='margin-top:8px'><button class='btn' id='tutMiniCheck'>答え合わせ</button></div><div id='tutMiniTx'></div>";
-    const play=()=>playMorse("CQ DE JA1ABC K",{mode:"en",signal:tutSignal});
+    const setCheatVisible=()=>{ const wrap=$("tutCheatWrap"), btn=$("tutCheatToggle");
+      wrap.style.display=cheatOn?"":"none"; btn.textContent=cheatOn?"カンペを隠す":"カンペを表示";
+      btn.setAttribute("aria-expanded",cheatOn?"true":"false"); };
+    $("tutCheatToggle").addEventListener("click",()=>{ cheatOn=!cheatOn; setCheatVisible(); });
+    const play=()=>playMorse(incomingText,{mode:"en",wpm:10,signal:tutSignal});
     $("tutMiniPlay").addEventListener("click",play);
+    $("tutMiniReplay").addEventListener("click",play);
     $("tutMiniCheck").addEventListener("click",()=>{
-      if(!eqText($("tutMiniInput").value,"CQ DE JA1ABC K")){
-        setMsg("tutMsg","コピーが違うようだ。もう一度聞いてみよう。",false); return; }
-      setMsg("tutMsg","コピー成功！ では応答「R 73」を打とう。",true);
+      if(!eqText($("tutMiniInput").value,incomingText)){
+        setMsg("tutMsg","コピーが違うようだ。カンペを見ながら、もう一度ゆっくり聞いてみよう。",false); return; }
+      miniPhase="send"; $("tutCheatWrap").innerHTML=cheatHTML(); setCheatVisible();
+      setMsg("tutMsg","コピー成功！ ではカンペの通り、応答「R 73」を打とう。",true);
       const tx=$("tutMiniTx");
       tx.innerHTML="<div id='tutMiniKeyer'></div>";
       createKeyer($("tutMiniKeyer"),{mode:"en",letterGapUnits:4.5,wordGapUnits:10,onChange:k=>{
-        if(eqText(k.getText(),"R 73")){ setMsg("tutMsg","交信成立！ これが1回の交信の流れだ。",true);
+        if(eqText(k.getText(),replyText)){ setMsg("tutMsg","交信成立！ これが1回の交信の流れだ。",true);
           setTimeout(()=>{tutStep=5;renderTut();},1300); }}});
     });
   }
