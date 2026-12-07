@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>モールス非常通信シミュレーション</title>
+<style>
+:root{
+  --bg:#0b0e13; --panel:#161b24; --panel2:#1e2531; --line:#39445a;
+  --lcd:#39ff7a; --lcd-dim:#1d7a3f; --lcd-bg:#04140a;
+  --amber:#ffb347; --red:#ff5a5a; --text:#e8ecf3; --muted:#9aa7ba;
+  --accent:#3fa9f5;
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+  font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;}
+button{font-family:inherit;cursor:pointer;}
+input,select,textarea{font-family:inherit;}
+/* ===== Room scene ===== */
+.room{position:relative;overflow:hidden;background:linear-gradient(#0a0d16,#11151f 60%,#0b0e13);
+  border-bottom:3px solid #000;padding:10px 10px 14px;}
+.rain-window{position:absolute;top:8px;right:10px;width:110px;height:84px;border:3px solid #2a3242;
+  background:linear-gradient(160deg,#101a2a,#0a1220);border-radius:4px;overflow:hidden;opacity:.9;}
+.rain-window::before{content:"";position:absolute;inset:0;
+  background:repeating-linear-gradient(105deg,transparent 0 7px,rgba(160,200,255,.20) 7px 8px,transparent 8px 15px);
+  animation:rain .5s linear infinite;}
+@keyframes rain{from{background-position:0 0;}to{background-position:-6px 22px;}}
+.rain-window .moon{position:absolute;top:8px;left:10px;width:18px;height:18px;border-radius:50%;
+  background:#cfd8ea;box-shadow:0 0 12px #aebadd;}
+.lamp{position:absolute;top:10px;left:12px;width:14px;height:14px;border-radius:50%;
+  background:radial-gradient(circle,#ffe9a8,#ffb347 60%,#7a4d00);box-shadow:0 0 26px 8px rgba(255,179,71,.35);}
+.room h1{margin:2px 130px 2px 34px;font-size:19px;letter-spacing:.06em;color:#f2f5fa;
+  text-shadow:2px 2px 0 #000;}
+.room .sub{margin:0 130px 0 34px;font-size:11.5px;color:var(--muted);}
+/* ===== Rig ===== */
+.rig{max-width:860px;margin:10px auto 0;background:linear-gradient(#232b3a,#141a26);
+  border:2px solid var(--line);border-radius:10px;padding:10px;box-shadow:0 6px 0 #000, inset 0 1px 0 #3c4a63;}
+.lcd{background:var(--lcd-bg);border:2px solid #0a2c16;border-radius:6px;padding:8px 10px;
+  color:var(--lcd);font-family:"Courier New",monospace;text-shadow:0 0 6px rgba(57,255,122,.7);
+  min-height:64px;box-shadow:inset 0 0 18px rgba(0,0,0,.8);}
+.lcd .freq{font-size:22px;font-weight:bold;letter-spacing:.12em;}
+.lcd .lcdline{font-size:13px;white-space:pre-wrap;word-break:break-all;min-height:18px;}
+.smeter{display:flex;align-items:flex-end;gap:2px;height:22px;margin-top:6px;}
+.smeter i{flex:1;background:#12351f;border-radius:1px;height:30%;}
+.smeter i.on{background:var(--lcd);box-shadow:0 0 5px rgba(57,255,122,.8);}
+.smeter i.hot.on{background:var(--red);box-shadow:0 0 5px rgba(255,90,90,.8);}
+.rigrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;}
+.rigrow label{font-size:12px;color:var(--muted);}
+.rigrow input[type=text]{background:#0d1119;border:1px solid var(--line);color:var(--text);
+  border-radius:4px;padding:6px 8px;font-size:14px;width:130px;text-transform:uppercase;}
+.rigrow input[type=range]{accent-color:var(--accent);}
+/* ===== Nav ===== */
+.nav{max-width:860px;margin:10px auto 0;display:flex;flex-wrap:wrap;gap:6px;padding:0 4px;}
+.nav button,.btn{background:var(--panel2);color:var(--text);border:1px solid var(--line);
+  border-radius:6px;padding:9px 13px;font-size:14px;box-shadow:0 3px 0 #000;}
+.nav button.active{background:#2c4a73;border-color:var(--accent);color:#fff;}
+.btn:active,.nav button:active{transform:translateY(2px);box-shadow:0 1px 0 #000;}
+.btn.primary{background:#2c4a73;border-color:var(--accent);}
+.btn.warn{background:#5a2c2c;border-color:var(--red);}
+.btn:disabled{opacity:.45;cursor:default;}
+.btn.small{padding:5px 9px;font-size:12.5px;}
+/* ===== Views ===== */
+main{max-width:860px;margin:0 auto;padding:10px 6px 90px;}
+.view{display:none;}
+.view.active{display:block;}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:12px;}
+.card h2{margin:0 0 8px;font-size:17px;border-left:5px solid var(--accent);padding-left:8px;}
+.card h3{margin:12px 0 6px;font-size:15px;color:#cfe0f5;}
+.card p{font-size:14px;line-height:1.65;color:#d6dce7;}
+.small{font-size:12.5px;color:var(--muted);}
+.msg{font-size:14px;min-height:20px;margin-top:8px;}
+.msg.ok{color:var(--lcd);}
+.msg.ng{color:var(--red);}
+textarea,input[type=text].wide{width:100%;background:#0d1119;border:1px solid var(--line);
+  color:var(--text);border-radius:5px;padding:9px;font-size:16px;}
+select{background:#0d1119;border:1px solid var(--line);color:var(--text);border-radius:5px;
+  padding:7px;font-size:14px;}
+.nightgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;}
+.nightbtn{text-align:left;background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+  padding:12px;color:var(--text);}
+.nightbtn b{display:block;font-size:15px;margin-bottom:4px;}
+.nightbtn span{font-size:12px;color:var(--muted);}
+.nightbtn.done{border-color:var(--lcd-dim);}
+.nightbtn:disabled{opacity:.4;}
+.taskbox{background:#0d1119;border:1px solid var(--line);border-radius:6px;padding:10px;margin-top:10px;}
+.pattern{font-family:"Courier New",monospace;font-size:19px;letter-spacing:.18em;color:var(--amber);
+  min-height:26px;word-break:break-all;}
+.decoded{font-family:"Courier New",monospace;font-size:19px;letter-spacing:.1em;color:var(--lcd);
+  min-height:26px;word-break:break-all;}
+/* KEY button */
+.keybtn{display:block;width:100%;max-width:340px;margin:12px auto 4px;padding:24px 0;
+  font-size:21px;font-weight:bold;letter-spacing:.25em;color:#fff;
+  background:radial-gradient(circle at 50% 32%,#5a6c8c,#2c3648 70%);
+  border:3px solid #0a0d13;border-radius:50%/60%;box-shadow:0 7px 0 #000, inset 0 2px 3px #8fa3c4;
+  touch-action:none;user-select:none;-webkit-user-select:none;}
+.keybtn.down{transform:translateY(5px);box-shadow:0 2px 0 #000, inset 0 2px 8px #000;
+  background:radial-gradient(circle at 50% 32%,#ffb347,#8a5a10 75%);}
+.keyhint{text-align:center;font-size:11.5px;color:var(--muted);}
+/* charts */
+.chart{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:5px;margin-top:6px;}
+.chart button{background:#0d1119;border:1px solid var(--line);color:var(--text);border-radius:5px;
+  padding:6px 2px;font-size:12px;line-height:1.5;}
+.chart button b{font-size:15px;display:block;}
+.chart button span{color:var(--amber);font-family:"Courier New",monospace;font-size:11px;}
+.qtable{width:100%;border-collapse:collapse;font-size:13.5px;}
+.qtable td{border-bottom:1px solid #2a3242;padding:6px 4px;}
+.qtable td:first-child{color:var(--amber);font-weight:bold;width:86px;}
+.choices{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px;}
+.choices button{min-width:52px;}
+.loglist{font-size:13px;line-height:1.7;max-height:220px;overflow:auto;}
+.loglist div{border-bottom:1px dashed #2a3242;padding:3px 0;}
+.conv-char{display:inline-block;padding:1px 2px;border-radius:3px;}
+.conv-char.playing{background:var(--amber);color:#000;}
+.conv-code{font-family:"Courier New",monospace;font-size:16px;letter-spacing:.14em;color:var(--amber);
+  line-height:2;word-break:break-all;}
+.miclevel{height:14px;background:#0d1119;border:1px solid var(--line);border-radius:4px;overflow:hidden;}
+.miclevel i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#39ff7a,#ffb347,#ff5a5a);}
+.stepdots{display:flex;gap:6px;margin:8px 0;}
+.stepdots i{width:26px;height:8px;border-radius:4px;background:#2a3242;}
+.stepdots i.on{background:var(--accent);}
+footer{max-width:860px;margin:0 auto;padding:0 10px 26px;color:var(--muted);font-size:11.5px;line-height:1.7;}
+@media (max-width:560px){ .room h1{font-size:16px;margin-right:8px;} .room .sub{margin-right:8px;}
+  .rain-window{display:none;} }
+</style>
+</head>
+<body>
+<div class="room">
+  <div class="lamp"></div>
+  <div class="rain-window"><div class="moon"></div></div>
+  <h1>📻 モールス非常通信シミュレーション</h1>
+  <p class="sub">大地震発生。停電、携帯は圏外。手元にあるのはバッテリーで動く無線機と、モールスキーだけ――。</p>
+  <div class="rig">
+    <div class="lcd">
+      <div class="freq">7.020.00 <span style="font-size:13px">MHz CW</span></div>
+      <div class="lcdline" id="lcdLine">電源ON。バンドは静かだ…</div>
+      <div class="smeter" id="smeter"></div>
+    </div>
+    <div class="rigrow">
+      <label>コールサイン <input type="text" id="callsignInput" maxlength="10" placeholder="JA1XXX"></label>
+      <label>速度 <span id="wpmLabel">18</span> WPM
+        <input type="range" id="wpmRange" min="8" max="35" value="18"></label>
+      <button class="btn small" id="saveSettingsBtn">設定を保存</button>
+      <button class="btn small primary" id="tutorialBtn">チュートリアル</button>
+    </div>
+  </div>
+  <nav class="nav">
+    <button data-view="story" class="active">非常通信（物語）</button>
+    <button data-view="free">フリー交信</button>
+    <button data-view="practice">練習</button>
+    <button data-view="tools">変換ツール</button>
+    <button data-view="log">交信ログ</button>
+  </nav>
+</div>
+
+<main>
+<!-- ================= STORY ================= -->
+<section class="view active" id="view-story">
+  <div class="card">
+    <h2>非常通信 ― 全4夜</h2>
+    <p>受信は実際のモールス音を耳でコピーし、送信はキー（ボタン／スペースキー）を実際に打つ。
+    後半の夜はバンドノイズ（QRN）とフェージング（QSB）が入る。</p>
+    <div class="nightgrid" id="nightGrid"></div>
+  </div>
+  <div class="card" id="storyPlay" style="display:none">
+    <h2 id="storyTitle"></h2>
+    <p id="storyIntro"></p>
+    <div id="storyTask"></div>
+    <div class="msg" id="storyMsg"></div>
+    <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" id="storyBackBtn">夜の選択に戻る</button>
+    </div>
+  </div>
+</section>
+
+<!-- ================= FREE ================= -->
+<section class="view" id="view-free">
+  <div class="card">
+    <h2>フリー交信</h2>
+    <p>ランダムな局がCQを出してくる。コピーして、応答をキーで打とう。
+    交信が続くほど相手の速度が上がり、ノイズも増えていく。</p>
+    <div class="rigrow">
+      <span class="small">連続交信数：<b id="freeStreak" style="color:var(--lcd)">0</b></span>
+      <button class="btn primary" id="freeStartBtn">CQを聞く</button>
+    </div>
+    <div id="freeTask"></div>
+    <div class="msg" id="freeMsg"></div>
+  </div>
+</section>
+
+<!-- ================= PRACTICE ================= -->
+<section class="view" id="view-practice">
+  <div class="card">
+    <h2>練習モード</h2>
+    <p class="small" id="practiceStats"></p>
+    <h3>① 受信練習（5文字グループ）</h3>
+    <div class="rigrow">
+      <select id="pracRxMode"><option value="en">欧文</option><option value="jp">和文</option></select>
+      <button class="btn primary" id="pracRxPlayBtn">再生して問題を出す</button>
+    </div>
+    <div class="taskbox">
+      <input type="text" class="wide" id="pracRxInput" placeholder="聞き取った文字を入力">
+      <div style="margin-top:8px"><button class="btn" id="pracRxCheckBtn">答え合わせ</button></div>
+      <div class="msg" id="pracRxMsg"></div>
+    </div>
+    <h3>② 打鍵練習（キーイング採点）</h3>
+    <p class="small">お題の文字列をキーで打とう。符号の正確さとリズムで採点する。</p>
+    <div class="rigrow"><button class="btn primary" id="pracKeyNewBtn">新しいお題</button>
+      <span>お題：<b id="pracKeyTarget" style="font-size:18px;color:var(--amber)">――</b></span></div>
+    <div id="pracKeyer"></div>
+    <div class="msg" id="pracKeyMsg"></div>
+    <h3>③ Q符号クイズ</h3>
+    <div id="qQuiz"></div>
+    <div class="msg" id="qQuizMsg"></div>
+  </div>
+  <div class="card">
+    <h2>符号表（タップで音が出る）</h2>
+    <h3>欧文</h3><div class="chart" id="chartEn"></div>
+    <h3>和文</h3><div class="chart" id="chartJp"></div>
+    <h3>Q符号一覧</h3>
+    <table class="qtable" id="qTable"></table>
+  </div>
+</section>
+
+<!-- ================= TOOLS ================= -->
+<section class="view" id="view-tools">
+  <div class="card">
+    <h2>変換ツール：マイクで受信</h2>
+    <p>スマホのマイクでモールス音を拾い、文字に変換する。音声は端末内だけで処理され、外部に送信されない。</p>
+    <div class="rigrow">
+      <label>方式 <select id="micMode"><option value="en">欧文</option><option value="jp">和文</option></select></label>
+      <label>想定速度 <span id="micWpmLabel">18</span> WPM
+        <input type="range" id="micWpm" min="8" max="40" value="18"></label>
+      <label>感度 <input type="range" id="micSens" min="1" max="100" value="55"></label>
+    </div>
+    <div class="miclevel" style="margin:10px 0"><i id="micLevelBar"></i></div>
+    <div class="taskbox">
+      <div class="small">復号結果</div>
+      <div class="decoded" id="micDecoded">（まだ何も受信していない）</div>
+      <div class="pattern" id="micPattern"></div>
+    </div>
+    <div class="rigrow">
+      <button class="btn primary" id="micStartBtn">🎤 マイクで受信開始</button>
+      <button class="btn" id="micCopyBtn">結果をコピー</button>
+      <button class="btn warn" id="micClearBtn">クリア</button>
+    </div>
+    <div class="msg" id="micMsg"></div>
+  </div>
+  <div class="card">
+    <h2>変換ツール：モールスで送信</h2>
+    <p>送りたい日本語を入力すると和文モールス符号に変換し、音で流す。
+    ひらがな・カタカナ対応（濁点は清音＋゛に分解）。漢字など変換できない文字は警告する。</p>
+    <div class="rigrow">
+      <label>方式 <select id="convMode"><option value="jp">和文</option><option value="en">欧文</option></select></label>
+      <label>速度 <span id="convWpmLabel">18</span> WPM
+        <input type="range" id="convWpm" min="8" max="40" value="18"></label>
+    </div>
+    <textarea id="convInput" rows="3" placeholder="例：タスケテ ミズ">タスケテ ミズ</textarea>
+    <div class="msg ng" id="convWarn"></div>
+    <div class="taskbox">
+      <div id="convChars" style="font-size:19px;line-height:1.9"></div>
+      <div class="conv-code" id="convCode"></div>
+    </div>
+    <div class="rigrow">
+      <button class="btn primary" id="convPlayBtn">▶ モールス音で再生</button>
+      <button class="btn" id="convStopBtn">■ 止める</button>
+    </div>
+    <h3>和文符号表（タップで音）</h3>
+    <div class="chart" id="chartJpTools"></div>
+  </div>
+</section>
+
+<!-- ================= LOG ================= -->
+<section class="view" id="view-log">
+  <div class="card">
+    <h2>交信ログ / 記録</h2>
+    <div class="loglist" id="logList"></div>
+    <div style="margin-top:10px"><button class="btn warn" id="resetBtn">全データをリセット</button></div>
+  </div>
+</section>
+
+<!-- ================= TUTORIAL ================= -->
+<section class="view" id="view-tutorial">
+  <div class="card">
+    <h2>チュートリアル</h2>
+    <div class="stepdots" id="tutDots"></div>
+    <div id="tutBody"></div>
+    <div class="msg" id="tutMsg"></div>
+  </div>
+</section>
+</main>
+
+<footer>
+  モールス非常通信シミュレーション（静的移植版）／ 記録はこの端末のブラウザ（localStorage）に保存されます。<br>
+  マイク受信はブラウザのマイク許可が必要です。音声データが外部に送信されることはありません。
+</footer>
+<script>
+"use strict";
+/* ================= Data ================= */
+const MORSE_EN = {A:".-",B:"-...",C:"-.-.",D:"-..",E:".",F:"..-.",G:"--.",H:"....",I:"..",J:".---",K:"-.-",L:".-..",M:"--",N:"-.",O:"---",P:".--.",Q:"--.-",R:".-.",S:"...",T:"-",U:"..-",V:"...-",W:".--",X:"-..-",Y:"-.--",Z:"--..",
+"0":"-----","1":".----","2":"..---","3":"...--","4":"....-","5":".....","6":"-....","7":"--...","8":"---..","9":"----.",
+".":".-.-.-",",":"--..--","?":"..--..","/":"-..-.","=":"-...-","+":".-.-."};
+const MORSE_JP = {"ア":"--.--","イ":".-","ウ":"..-","エ":"-.---","オ":".-...","カ":".-..","キ":"-.-..","ク":"...-","ケ":"-.--","コ":"----","サ":"-.-.-","シ":"--.-.","ス":"---.-","セ":".---.","ソ":"---.","タ":"-.","チ":"..-.","ツ":".-.","テ":".-.--","ト":"..-..","ナ":".-.","ニ":"-.-.","ヌ":"....","ネ":"--.-","ノ":"..--","ハ":"-...","ヒ":"--..-","フ":"--..","ヘ":".","ホ":"-..","マ":"-..-","ミ":"..-.-","ム":"-","メ":"-...-","モ":"-..-.","ヤ":".--","ユ":"-..--","ラ":"...","リ":"--.","ル":"-.--.","レ":"---","ロ":".-.-","ワ":"-.-","ヲ":".---","ン":".-.-.","ー":".--.-","゛":".","゜":"..--.","、":".-.-.-","。":".-.-.."};
+const REV_EN={}, REV_JP={};
+for(const k in MORSE_EN) REV_EN[MORSE_EN[k]]=k;
+for(const k in MORSE_JP) if(!(MORSE_JP[k] in REV_JP)) REV_JP[MORSE_JP[k]]=k;
+REV_EN["...---..."]="SOS"; // prosign
+const DAKUTEN={"が":"か","ぎ":"き","ぐ":"く","げ":"け","ご":"こ","ざ":"さ","じ":"し","ず":"す","ぜ":"せ","ぞ":"そ","だ":"た","ぢ":"ち","づ":"つ","で":"て","ど":"と","ば":"は","び":"ひ","ぶ":"ふ","べ":"へ","ぼ":"ほ"};
+const HANDAKUTEN={"ぱ":"は","ぴ":"ひ","ぷ":"ふ","ぺ":"へ","ぽ":"ほ"};
+const SMALLKANA={"ぁ":"あ","ぃ":"い","ぅ":"う","ぇ":"え","ぉ":"お","ゃ":"や","ゅ":"ゆ","ょ":"よ","っ":"つ","ゎ":"わ"};
+const QCODES=[
+ ["QTH","現在地（場所）"],["QRM","混信（他の電波の妨害）"],["QRN","空電（雷など自然ノイズ）"],
+ ["QSB","フェージング（信号の強さが変動する）"],["QRP","小電力（送信出力を下げる）"],["QRO","大電力（送信出力を上げる）"],
+ ["QSL","受信証（交信証）"],["QSO","交信する"],["QRZ","誰か呼んでいますか"],["QRT","送信を止める／閉局"],
+ ["QSY","周波数を変える"],["QRV","準備ができている"],["599","RSTレポート：了解度5・信号強度9・音調9（最良）"],
+ ["CQ","呼びかけ（不特定局への呼び出し）"],["DE","〜より（送信者の前置き）"],["K","送信を終わる、どうぞ"],
+ ["R","了解"],["73","さようなら（親愛の挨拶）"],["SK","交信終了"]];
+const NIGHTS=[
+ {title:"第1夜 停電の夜",intro:"午後11時40分、大きな揺れ。家中の明かりが消えた。携帯は圏外。懐中電灯の光で無線機の電源を入れる。バッテリー残量は十分。誰か、聞いているだろうか。",
+  tasks:[
+   {type:"rx",mode:"en",text:"CQ DE JA1XYZ K",label:"誰かが呼んでいる。コピーせよ。"},
+   {type:"tx",mode:"en",text:"JA1XYZ DE {CALL} R K",label:"応答をキーで打て。（{CALL} は自分のコールサイン）"},
+   {type:"rx",mode:"en",text:"DE JA1XYZ RST 599 QTH AOMORI K",label:"相手のレポートをコピーせよ。"},
+   {type:"tx",mode:"en",text:"R 599 73 SK",label:"了解と挨拶を打て。"}]},
+ {title:"第2夜 避難所からの要請",intro:"翌夜。近くの避難所に無線を持った人がいることが分かった。水が足りないらしい。和文での交信になる。",
+  tasks:[
+   {type:"rx",mode:"jp",text:"ヒナンジョ デス ミズ タリナイ",label:"避難所からの和文をコピーせよ。"},
+   {type:"tx",mode:"jp",text:"リョウカイ ミズ モツテ イク",label:"和文キーで応答せよ。"},
+   {type:"rx",mode:"en",text:"DE JA1XYZ ARIGATO 73 K",label:"最後の挨拶をコピーせよ。"}]},
+ {title:"第3夜 SOS",intro:"3日目の深夜。バンドノイズ（QRN）がひどく、信号は波打つように消えかける（QSB）。その中で――弱いSOSが聞こえた。",
+  noise:true,qsb:true,
+  tasks:[
+   {type:"rx",mode:"en",text:"SOS SOS DE JH3SOS K",label:"ノイズの中のSOSをコピーせよ。"},
+   {type:"tx",mode:"en",text:"JH3SOS DE {CALL} R K",label:"すぐに応答せよ。"},
+   {type:"rx",mode:"jp",text:"ケガニン フタリ タスケテ",label:"要請内容をコピーせよ。"},
+   {type:"tx",mode:"jp",text:"リョウカイ キュウジョ ヨウイ",label:"了解を和文で打て。"}]},
+ {title:"最終夜 復旧の朝",intro:"4日目の朝。窓の外、雨が上がっている。遠くで復旧作業の音がする。バンドも静かだ。",
+  tasks:[
+   {type:"rx",mode:"en",text:"DE JA1XYZ DENDEN FUKKYU K",label:"復旧の知らせをコピーせよ。"},
+   {type:"rx",mode:"jp",text:"ミナ ゲンキ デス",label:"安否をコピーせよ。"},
+   {type:"tx",mode:"en",text:"R TNX 73 SK",label:"感謝と交信終了を打て。"}]}
+];
+
+/* ================= State (localStorage) ================= */
+const LS_KEY="morseHijouStaticV1";
+let state={callsign:"",wpm:18,tutorialDone:false,nightsDone:{},qsoLog:[],freeBest:0,
+  practice:{rxOk:0,rxTry:0,keyOk:0,keyTry:0,quizOk:0,quizTry:0}};
+try{const s=localStorage.getItem(LS_KEY); if(s) state=Object.assign(state,JSON.parse(s));}catch(e){}
+function save(){ try{localStorage.setItem(LS_KEY,JSON.stringify(state));}catch(e){} }
+const $=id=>document.getElementById(id);
+function lcd(t){ $("lcdLine").textContent=t; }
+function norm(s){ return (s||"").toUpperCase().replace(/[\s　]+/g,"")
+  .replace(/[ぁ-ん]/g,c=>String.fromCharCode(c.charCodeAt(0)+0x60)); }
+function eqText(a,b){ return norm(a)===norm(b); }
+function fillCall(t){ return t.replace("{CALL}",(state.callsign||"JA1XXX").toUpperCase()); }
+function addLog(txt){ state.qsoLog.unshift(new Date().toLocaleString("ja-JP")+"　"+txt); state.qsoLog=state.qsoLog.slice(0,60); save(); renderLog(); }
+
+/* ================= Audio engine ================= */
+let AC=null, masterGain=null;
+function ac(){ if(!AC){ const Ctx=window.AudioContext||window.webkitAudioContext; AC=new Ctx();
+  masterGain=AC.createGain(); masterGain.gain.value=0.5; masterGain.connect(AC.destination);} 
+  if(AC.state==="suspended") AC.resume(); return AC; }
+function makeNoiseBuffer(ctx){ const len=ctx.sampleRate*2, buf=ctx.createBuffer(1,len,ctx.sampleRate),
+  d=buf.getChannelData(0); for(let i=0;i<len;i++) d[i]=Math.random()*2-1; return buf; }
+/* S-meter */
+const smeter=$("smeter"); const bars=[];
+for(let i=0;i<18;i++){ const b=document.createElement("i"); if(i>13)b.className="hot"; smeter.appendChild(b); bars.push(b);}
+let smTimer=null;
+function smeterOn(level){ let n=0; clearInterval(smTimer);
+  smTimer=setInterval(()=>{ n++; const v=level*(0.55+Math.random()*0.45);
+    bars.forEach((b,i)=>b.classList.toggle("on", i/18<v)); if(n>200) smeterOff(); },90); }
+function smeterOff(){ clearInterval(smTimer); bars.forEach(b=>b.classList.remove("on")); }
+/* single tone with optional QRN noise / QSB fading */
+let curOsc=null,curGain=null,curNoise=null,curQsbTimer=null;
+function toneStart(freq,opt){ opt=opt||{}; const ctx=ac();
+  toneStop();
+  curOsc=ctx.createOscillator(); curOsc.type="sine"; curOsc.frequency.value=freq||600;
+  curGain=ctx.createGain(); curGain.gain.value=0.0;
+  curGain.gain.setTargetAtTime(0.85,ctx.currentTime,0.004);
+  curOsc.connect(curGain); curGain.connect(masterGain); curOsc.start();
+  if(opt.noise){ curNoise=ctx.createBufferSource(); curNoise.buffer=makeNoiseBuffer(ctx); curNoise.loop=true;
+    const ng=ctx.createGain(); ng.gain.value=0.05; const nf=ctx.createBiquadFilter(); nf.type="bandpass"; nf.frequency.value=900; nf.Q.value=0.6;
+    curNoise.connect(nf); nf.connect(ng); ng.connect(masterGain); curNoise.start(); }
+  if(opt.qsb){ curQsbTimer=setInterval(()=>{ if(curGain) curGain.gain.setTargetAtTime(0.25+Math.random()*0.75,ctx.currentTime,0.09); },160); }
+  smeterOn(opt.noise?0.75:0.95);
+}
+function toneStop(){ const ctx=AC; if(curGain&&ctx){ try{curGain.gain.setTargetAtTime(0,ctx.currentTime,0.004);}catch(e){} }
+  if(curOsc){ const o=curOsc; setTimeout(()=>{try{o.stop();}catch(e){}},40); }
+  if(curNoise){ try{curNoise.stop();}catch(e){} curNoise=null; }
+  clearInterval(curQsbTimer); curOsc=null; curGain=null; smeterOff(); }
+function sleep(ms){ return new Promise(r=>setTimeout(r,ms)); }
+/* Play a text as morse. opt: {mode,wpm,noise,qsb,onChar(index,char),signal{stop}} */
+async function playMorse(text,opt){ opt=opt||{}; const mode=opt.mode||"en", map=mode==="jp"?MORSE_JP:MORSE_EN;
+  const wpm=opt.wpm||state.wpm, unit=1200/wpm, sig=opt.signal||{stop:false};
+  const chars=[...text.toUpperCase()];
+  for(let ci=0; ci<chars.length; ci++){ if(sig.stop) break; const ch=chars[ci];
+    if(opt.onChar) opt.onChar(ci,ch);
+    if(ch===" "||ch==="　"){ await sleep(unit*7); continue; }
+    const code=map[ch]; if(!code){ await sleep(unit*3); continue; }
+    for(let ei=0; ei<code.length; ei++){ if(sig.stop) break;
+      toneStart(600,{noise:opt.noise,qsb:opt.qsb});
+      await sleep(code[ei]==="."?unit:unit*3);
+      toneStop(); await sleep(unit); }
+    await sleep(unit*2); }
+  toneStop(); if(opt.onChar) opt.onChar(-1,"");
+}
+
+/* ================= Decoder =================
+   Rules: space-insensitive comparison (see eqText); generous letter gap;
+   SOS accepted as continuous prosign; undecodable chunks are split at the
+   longest recorded gap and re-read.                                    */
+function decodeChunk(elements, mode){
+  /* elements: [{el:'.'/'-', gap: ms before this element}] */
+  if(!elements.length) return "";
+  const pat=elements.map(e=>e.el).join("");
+  const rev=mode==="jp"?REV_JP:REV_EN;
+  if(pat==="...---...") return "SOS";
+  if(rev[pat]) return rev[pat];
+  if(elements.length>1){
+    let maxI=-1,maxGap=-1;
+    for(let i=1;i<elements.length;i++){ if(elements[i].gap>maxGap){maxGap=elements[i].gap;maxI=i;} }
+    if(maxI>0) return decodeChunk(elements.slice(0,maxI),mode)+decodeChunk(elements.slice(maxI),mode);
+  }
+  return "�";
+}
+/* ================= Keyer (on-screen KEY + spacebar) ================= */
+let activeKeyer=null;
+function createKeyer(container,opt){
+  opt=opt||{}; const mode=opt.mode||"en";
+  const letterGapUnits=opt.letterGapUnits||3.5, wordGapUnits=opt.wordGapUnits||8;
+  container.innerHTML="";
+  const patDiv=document.createElement("div"); patDiv.className="pattern";
+  const decDiv=document.createElement("div"); decDiv.className="decoded"; decDiv.textContent="（ここに復号結果）";
+  const keyBtn=document.createElement("button"); keyBtn.className="keybtn"; keyBtn.textContent="KEY";
+  const hint=document.createElement("div"); hint.className="keyhint"; hint.textContent="押している間だけ音が出る。スペースキーでも打てる。短く＝・、長く＝－";
+  const row=document.createElement("div"); row.className="rigrow"; row.style.justifyContent="center";
+  const clearBtn=document.createElement("button"); clearBtn.className="btn small warn"; clearBtn.textContent="クリア";
+  row.appendChild(clearBtn);
+  container.appendChild(patDiv); container.appendChild(decDiv); container.appendChild(keyBtn);
+  container.appendChild(hint); container.appendChild(row);
+  const K={mode,decoded:"",chunk:[],pressT:0,lastUp:0,timer:null,wordTimer:null,pressing:false,
+    unit:()=>1200/(opt.wpm||state.wpm),
+    getText(){ return this.decoded; },
+    clear(){ this.decoded=""; this.chunk=[]; patDiv.textContent=""; decDiv.textContent="（ここに復号結果）";
+      clearTimeout(this.timer); clearTimeout(this.wordTimer); if(opt.onChange)opt.onChange(this); },
+    flushLetter(){ if(!this.chunk.length)return;
+      const ch=decodeChunk(this.chunk,this.mode); this.decoded+=ch; this.chunk=[];
+      patDiv.textContent=""; decDiv.textContent=this.decoded; if(opt.onChange)opt.onChange(this); },
+    flushWord(){ this.flushLetter(); if(this.decoded && !this.decoded.endsWith(" ")) { this.decoded+=" "; decDiv.textContent=this.decoded; if(opt.onChange)opt.onChange(this); } },
+    down(){ if(this.pressing)return; this.pressing=true; activeKeyer=this;
+      clearTimeout(this.timer); clearTimeout(this.wordTimer);
+      this.pressT=performance.now();
+      const gap=this.lastUp? this.pressT-this.lastUp : 0;
+      this.pendingGap=gap;
+      keyBtn.classList.add("down"); toneStart(600,{}); },
+    up(){ if(!this.pressing)return; this.pressing=false; keyBtn.classList.remove("down"); toneStop();
+      const dur=performance.now()-this.pressT, unit=this.unit();
+      const el=dur<unit*2?".":"-";
+      this.chunk.push({el,gap:this.chunk.length?(this.pendingGap||0):0});
+      patDiv.textContent=this.chunk.map(e=>e.el).join("");
+      this.lastUp=performance.now();
+      clearTimeout(this.timer); clearTimeout(this.wordTimer);
+      this.timer=setTimeout(()=>this.flushLetter(), unit*letterGapUnits);
+      this.wordTimer=setTimeout(()=>this.flushWord(), unit*wordGapUnits); }
+  };
+  keyBtn.addEventListener("pointerdown",e=>{e.preventDefault(); keyBtn.setPointerCapture&&e.pointerId!==undefined&&keyBtn.setPointerCapture(e.pointerId); K.down();});
+  keyBtn.addEventListener("pointerup",e=>{e.preventDefault(); K.up();});
+  keyBtn.addEventListener("pointercancel",()=>K.up());
+  keyBtn.addEventListener("contextmenu",e=>e.preventDefault());
+  clearBtn.addEventListener("click",()=>K.clear());
+  activeKeyer=K;
+  return K;
+}
+document.addEventListener("keydown",e=>{
+  if(e.code!=="Space"||e.repeat) return;
+  const t=e.target.tagName; if(t==="INPUT"||t==="TEXTAREA"||t==="SELECT") return;
+  if(activeKeyer){ e.preventDefault(); activeKeyer.down(); }});
+document.addEventListener("keyup",e=>{
+  if(e.code!=="Space") return;
+  const t=e.target.tagName; if(t==="INPUT"||t==="TEXTAREA"||t==="SELECT") return;
+  if(activeKeyer){ e.preventDefault(); activeKeyer.up(); }});
+
+/* ================= Navigation ================= */
+function showView(name){
+  document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));
+  const el=$("view-"+name); if(el) el.classList.add("active");
+  document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===name));
+  window.scrollTo(0,0);
+}
+document.querySelectorAll(".nav button").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
+
+/* ================= Settings ================= */
+$("callsignInput").value=state.callsign||"";
+$("wpmRange").value=state.wpm; $("wpmLabel").textContent=state.wpm;
+$("wpmRange").addEventListener("input",()=>{ $("wpmLabel").textContent=$("wpmRange").value; });
+$("saveSettingsBtn").addEventListener("click",()=>{
+  state.callsign=$("callsignInput").value.trim().toUpperCase();
+  state.wpm=parseInt($("wpmRange").value,10); save();
+  lcd("設定を保存した。"+(state.callsign?(" コールサイン "+state.callsign):""));
+});
+function updateTutorialBtn(){ $("tutorialBtn").textContent=state.tutorialDone?"チュートリアル（復習する）":"チュートリアル"; }
+$("tutorialBtn").addEventListener("click",()=>{ showView("tutorial"); startTutorial(); });
+updateTutorialBtn();
+
+/* ================= Story ================= */
+let storyCtx=null;
+function renderNights(){
+  const g=$("nightGrid"); g.innerHTML="";
+  NIGHTS.forEach((n,i)=>{
+    const unlocked=i===0||state.nightsDone[i-1];
+    const b=document.createElement("button"); b.className="nightbtn"+(state.nightsDone[i]?" done":"");
+    b.disabled=!unlocked;
+    b.innerHTML="<b>"+n.title+(state.nightsDone[i]?" ✔":"")+"</b><span>"+(unlocked?n.intro.slice(0,34)+"…":"前の夜をクリアすると開く")+"</span>";
+    b.addEventListener("click",()=>startNight(i));
+    g.appendChild(b);
+  });
+}
+function startNight(i){
+  storyCtx={night:i,task:0,signal:{stop:false}};
+  $("storyPlay").style.display="block";
+  $("storyTitle").textContent=NIGHTS[i].title;
+  $("storyIntro").textContent=NIGHTS[i].intro;
+  $("storyMsg").textContent=""; $("storyMsg").className="msg";
+  renderStoryTask(); $("storyPlay").scrollIntoView({behavior:"smooth"});
+}
+$("storyBackBtn").addEventListener("click",()=>{ if(storyCtx)storyCtx.signal.stop=true; toneStop(); $("storyPlay").style.display="none"; });
+function renderStoryTask(){
+  const n=NIGHTS[storyCtx.night], t=n.tasks[storyCtx.task], box=$("storyTask");
+  const noise=n.noise, qsb=n.qsb;
+  lcd(n.title+" ― 課題 "+(storyCtx.task+1)+"/"+n.tasks.length);
+  if(t.type==="rx"){
+    box.innerHTML="<div class='taskbox'><p style='margin:2px 0'>📻 "+t.label+"</p>"+
+      "<button class='btn primary' id='stPlay'>▶ 受信する（再生）</button> "+
+      "<button class='btn' id='stReplay'>もう一度</button>"+
+      "<div style='margin-top:10px'><input type='text' class='wide' id='stInput' placeholder='聞き取った文字を入力'></div>"+
+      "<div style='margin-top:8px'><button class='btn' id='stCheck'>答え合わせ</button></div></div>";
+    const play=async()=>{ storyCtx.signal={stop:false};
+      await playMorse(t.text,{mode:t.mode,noise,qsb,signal:storyCtx.signal}); };
+    $("stPlay").addEventListener("click",play);
+    $("stReplay").addEventListener("click",play);
+    $("stCheck").addEventListener("click",()=>{
+      if(eqText($("stInput").value,t.text)){ storyOk("コピー成功。その調子だ。"); }
+      else setMsg("storyMsg","違うようだ。もう一度聞いてみよう。（入力はスペースなしでも判定する）",false);
+    });
+  } else {
+    const target=fillCall(t.text);
+    box.innerHTML="<div class='taskbox'><p style='margin:2px 0'>🔑 "+t.label+"</p>"+
+      "<p class='small'>送信文：<b style='color:var(--amber);font-size:16px'>"+target+"</b>（"+(t.mode==="jp"?"和文":"欧文")+"キー）</p>"+
+      "<div id='stKeyer'></div>"+
+      "<div style='margin-top:8px'><button class='btn' id='stCheck'>送信を判定</button></div></div>";
+    const keyer=createKeyer($("stKeyer"),{mode:t.mode,letterGapUnits:3.5,wordGapUnits:8});
+    $("stCheck").addEventListener("click",()=>{
+      keyer.flushWord();
+      if(eqText(keyer.getText(),target)){ storyOk("送信成功。相手に届いた。"); }
+      else setMsg("storyMsg","復号結果が送信文と一致しない。クリアして打ち直そう。（スペースの有無は判定しない）",false);
+    });
+  }
+}
+function setMsg(id,txt,ok){ const m=$(id); m.textContent=txt; m.className="msg "+(ok?"ok":"ng"); }
+function storyOk(txt){
+  setMsg("storyMsg",txt,true);
+  const n=NIGHTS[storyCtx.night];
+  setTimeout(()=>{
+    storyCtx.task++;
+    if(storyCtx.task>=n.tasks.length){
+      state.nightsDone[storyCtx.night]=true; save(); renderNights();
+      $("storyTask").innerHTML="<div class='taskbox'><p>🌅 "+n.title+" ― クリア。</p>"+
+        (storyCtx.night===NIGHTS.length-1?"<p>全ての夜を越えた。非常通信、終了。おつかれさま。</p>":"<p>次の夜が解放された。</p>")+"</div>";
+      $("storyMsg").textContent=""; addLog(n.title+" クリア");
+      lcd(n.title+" クリア");
+    } else { $("storyMsg").textContent=""; renderStoryTask(); }
+  },1100);
+}
+renderNights();
+
+/* ================= Free QSO ================= */
+let freeCtx=null;
+function randCall(){ const L="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  return "J"+"AEHKR"[Math.floor(Math.random()*5)]+Math.floor(Math.random()*10)+
+    L[Math.floor(Math.random()*26)]+L[Math.floor(Math.random()*26)]+L[Math.floor(Math.random()*26)]; }
+$("freeStartBtn").addEventListener("click",()=>{
+  const streak=freeCtx?freeCtx.streak:0;
+  const cs=randCall();
+  freeCtx={cs,streak,signal:{stop:false},wpm:Math.min(32,state.wpm+Math.floor(streak/2)),
+           noise:streak>=3,qsb:streak>=5,phase:"rx"};
+  $("freeStreak").textContent=streak;
+  const box=$("freeTask");
+  box.innerHTML="<div class='taskbox'><p style='margin:2px 0'>📻 CQが聞こえる（相手 "+cs+"／"+freeCtx.wpm+"WPM"+(freeCtx.noise?"／QRNあり":"")+(freeCtx.qsb?"／QSBあり":"")+"）。コピーせよ。</p>"+
+    "<button class='btn primary' id='frPlay'>▶ 再生</button>"+
+    "<div style='margin-top:10px'><input type='text' class='wide' id='frInput' placeholder='聞き取った文字'></div>"+
+    "<div style='margin-top:8px'><button class='btn' id='frCheck'>答え合わせ</button></div></div>";
+  setMsg("freeMsg","",true);
+  const play=async()=>{ freeCtx.signal={stop:false};
+    await playMorse("CQ CQ DE "+cs+" "+cs+" K",{mode:"en",wpm:freeCtx.wpm,noise:freeCtx.noise,qsb:freeCtx.qsb,signal:freeCtx.signal}); };
+  $("frPlay").addEventListener("click",play);
+  $("frCheck").addEventListener("click",()=>{
+    if(eqText($("frInput").value,"CQ CQ DE "+cs+" "+cs+" K")){
+      const target=cs+" DE "+(state.callsign||"JA1XXX").toUpperCase()+" 599 K";
+      box.innerHTML="<div class='taskbox'><p style='margin:2px 0'>🔑 コピー成功。応答を打て：<b style='color:var(--amber)'>"+target+"</b></p>"+
+        "<div id='frKeyer'></div><div style='margin-top:8px'><button class='btn' id='frSend'>送信を判定</button></div></div>";
+      const keyer=createKeyer($("frKeyer"),{mode:"en"});
+      $("frSend").addEventListener("click",()=>{
+        keyer.flushWord();
+        if(eqText(keyer.getText(),target)){
+          freeCtx.streak++; state.freeBest=Math.max(state.freeBest,freeCtx.streak); save();
+          $("freeStreak").textContent=freeCtx.streak;
+          addLog("フリー交信 "+cs+" と交信成立（連続"+freeCtx.streak+"）");
+          setMsg("freeMsg","交信成立！ "+cs+" から 73 が返ってきた。連続 "+freeCtx.streak+" 交信。もう一度「CQを聞く」で次へ。",true);
+          freeCtx.phase="done";
+        } else setMsg("freeMsg","復号結果が一致しない。打ち直そう。",false);
+      });
+    } else setMsg("freeMsg","コピーが違うようだ。もう一度聞いてみよう。",false);
+  });
+});
+
+/* ================= Practice ================= */
+let pracRxAnswer="";
+$("pracRxPlayBtn").addEventListener("click",async()=>{
+  const mode=$("pracRxMode").value;
+  const chars=mode==="jp"?Object.keys(MORSE_JP).filter(c=>!"゛゜ー、。".includes(c)):Object.keys(MORSE_EN).filter(c=>/[A-Z0-9]/.test(c));
+  pracRxAnswer=""; for(let i=0;i<5;i++) pracRxAnswer+=chars[Math.floor(Math.random()*chars.length)];
+  setMsg("pracRxMsg","再生中…",true);
+  await playMorse(pracRxAnswer,{mode});
+  setMsg("pracRxMsg","聞き取った5文字を入力して答え合わせ。",true);
+});
+$("pracRxCheckBtn").addEventListener("click",()=>{
+  if(!pracRxAnswer){ setMsg("pracRxMsg","まず問題を出してください。",false); return; }
+  state.practice.rxTry++;
+  if(eqText($("pracRxInput").value,pracRxAnswer)){ state.practice.rxOk++;
+    setMsg("pracRxMsg","正解！ 答えは "+pracRxAnswer,true); }
+  else setMsg("pracRxMsg","不正解。正解は "+pracRxAnswer+" でした。",false);
+  save(); renderPracticeStats();
+});
+let pracKeyTarget="", pracKeyer=null;
+function newPracKey(){
+  const words=["SOS","CQ","73","RST","DE","K","QTH","JA1","599","TU"];
+  pracKeyTarget=words[Math.floor(Math.random()*words.length)];
+  $("pracKeyTarget").textContent=pracKeyTarget;
+  setMsg("pracKeyMsg","",true);
+  pracKeyer=createKeyer($("pracKeyer"),{mode:"en",onChange:k=>{
+    const got=norm(k.getText());
+    if(got===norm(pracKeyTarget)){
+      state.practice.keyTry++; state.practice.keyOk++; save(); renderPracticeStats();
+      setMsg("pracKeyMsg","⭕ 採点：100点 ― 正確に打てた！ 次のお題へどうぞ。",true);
+    } else if(got.length>=norm(pracKeyTarget).length){
+      state.practice.keyTry++; save(); renderPracticeStats();
+      setMsg("pracKeyMsg","❌ 採点：復号は「"+k.getText()+"」。お題は "+pracKeyTarget+"。クリアして打ち直そう。",false);
+    }
+  }});
+}
+$("pracKeyNewBtn").addEventListener("click",newPracKey);
+/* Q quiz */
+let qQuizCur=null;
+function newQQuiz(){
+  const item=QCODES[Math.floor(Math.random()*QCODES.length)];
+  const others=QCODES.filter(q=>q!==item).sort(()=>Math.random()-0.5).slice(0,3);
+  const opts=[item,...others].sort(()=>Math.random()-0.5);
+  qQuizCur=item;
+  const box=$("qQuiz");
+  box.innerHTML="<p style='margin:4px 0'>「<b style='color:var(--amber)'>"+item[0]+"</b>」の意味は？</p>";
+  const ch=document.createElement("div"); ch.className="choices";
+  opts.forEach(o=>{ const b=document.createElement("button"); b.className="btn small"; b.textContent=o[1];
+    b.addEventListener("click",()=>{ state.practice.quizTry++;
+      if(o===item){ state.practice.quizOk++; setMsg("qQuizMsg","正解！",true); }
+      else setMsg("qQuizMsg","不正解。正解は「"+item[1]+"」。",false);
+      save(); renderPracticeStats(); setTimeout(newQQuiz,1600); });
+    ch.appendChild(b); });
+  box.appendChild(ch);
+}
+function renderPracticeStats(){
+  const p=state.practice;
+  $("practiceStats").textContent="記録 ― 受信 "+p.rxOk+"/"+p.rxTry+" ・ 打鍵 "+p.keyOk+"/"+p.keyTry+" ・ Q符号クイズ "+p.quizOk+"/"+p.quizTry+" ・ フリー交信ベスト "+state.freeBest+" 連続";
+}
+function buildChart(el,map){
+  el.innerHTML="";
+  for(const k in map){ const b=document.createElement("button");
+    b.innerHTML="<b>"+k+"</b><span>"+map[k].replace(/\./g,"・").replace(/-/g,"－")+"</span>";
+    b.addEventListener("click",()=>playMorse(k,{mode:map===MORSE_JP?"jp":"en"}));
+    el.appendChild(b); }
+}
+buildChart($("chartEn"),MORSE_EN);
+buildChart($("chartJp"),MORSE_JP);
+buildChart($("chartJpTools"),MORSE_JP);
+(function(){ const t=$("qTable");
+  QCODES.forEach(q=>{ const tr=document.createElement("tr");
+    tr.innerHTML="<td>"+q[0]+"</td><td>"+q[1]+"</td>"; t.appendChild(tr); });
+})();
+renderPracticeStats(); newQQuiz(); newPracKey();
+
+/* ================= Log ================= */
+function renderLog(){
+  const el=$("logList");
+  if(!state.qsoLog.length){ el.innerHTML="<div>まだ記録がない。</div>"; return; }
+  el.innerHTML=state.qsoLog.map(l=>"<div>"+l.replace(/</g,"&lt;")+"</div>").join("");
+}
+renderLog();
+$("resetBtn").addEventListener("click",()=>{
+  if(confirm("進捗・ログ・練習記録をすべて消しますか？")){
+    localStorage.removeItem(LS_KEY); location.reload(); }
+});
+
+/* ================= Tutorial (6 steps) ================= */
+let tutStep=0, tutSignal={stop:false};
+function tutDotsRender(){
+  const d=$("tutDots"); d.innerHTML="";
+  for(let i=0;i<6;i++){ const s=document.createElement("i"); if(i<=tutStep)s.className="on"; d.appendChild(s); }
+}
+function startTutorial(){ tutStep=0; renderTut(); }
+function renderTut(){
+  tutDotsRender(); setMsg("tutMsg","",true);
+  const body=$("tutBody"); tutSignal.stop=true; tutSignal={stop:false};
+  if(tutStep===0){
+    body.innerHTML="<h3>ステップ1/6 ― 音に慣れる</h3><p>モールスは「・（短点）」と「－（長点）」の組み合わせ。まず代表的な文字を聞いてみよう。ボタンを押すと音が出る。</p>"+
+      "<div class='choices'>"+["E","T","S","O","SOS"].map(c=>"<button class='btn' data-tutc='"+c+"'>"+c+"（"+(MORSE_EN[c]||"...---...").replace(/\./g,"・").replace(/-/g,"－")+"）</button>").join("")+"</div>"+
+      "<div style='margin-top:12px'><button class='btn primary' id='tutNext'>分かった、次へ</button></div>";
+    body.querySelectorAll("[data-tutc]").forEach(b=>b.addEventListener("click",()=>{
+      playMorse(b.dataset.tutc,{mode:"en",signal:tutSignal}); }));
+    $("tutNext").addEventListener("click",()=>{tutStep=1;renderTut();});
+  }
+  else if(tutStep===1){
+    const chars=["E","T","S","O"]; let q=0,correct=0; let cur="";
+    body.innerHTML="<h3>ステップ2/6 ― 1文字聞き取りクイズ（3問）</h3><p id='tutQState'></p>"+
+      "<button class='btn primary' id='tutQPlay'>▶ 音を聞く</button> <button class='btn' id='tutQReplay'>もう一度</button>"+
+      "<div class='choices' id='tutQChoices'>"+chars.map(c=>"<button class='btn' data-a='"+c+"'>"+c+"</button>").join("")+"</div>";
+    const next=()=>{ cur=chars[Math.floor(Math.random()*chars.length)];
+      $("tutQState").textContent="第"+(q+1)+"問／3問 ― どの文字でしょう？"; };
+    const play=()=>playMorse(cur,{mode:"en",signal:tutSignal});
+    $("tutQPlay").addEventListener("click",play);
+    $("tutQReplay").addEventListener("click",play);
+    body.querySelectorAll("[data-a]").forEach(b=>b.addEventListener("click",()=>{
+      if(b.dataset.a===cur){ correct++; setMsg("tutMsg","正解！",true); }
+      else setMsg("tutMsg","残念、正解は "+cur+" でした。",false);
+      q++; if(q>=3){ setTimeout(()=>{ tutStep=2; renderTut();
+        setMsg("tutMsg","クイズ終了："+correct+"/3 正解。次は打つ練習。",true); },900); }
+      else setTimeout(next,900);
+    }));
+    next();
+  }
+  else if(tutStep===2){
+    const targets=["E","T","SOS"]; let ti=0;
+    body.innerHTML="<h3>ステップ3/6 ― 打鍵レッスン</h3><p>KEYボタンを押している間だけ音が出る。短く押すと「・」、長く押すと「－」。<br>お題：<b id='tutKeyTarget' style='color:var(--amber);font-size:19px'>E</b> を打ってみよう。</p><div id='tutKeyer'></div>";
+    const keyer=createKeyer($("tutKeyer"),{mode:"en",letterGapUnits:4.5,wordGapUnits:10,onChange:k=>{
+      if(eqText(k.getText(),targets[ti])){
+        ti++;
+        if(ti>=targets.length){ setMsg("tutMsg","レッスン完了！ 次は交信の決まり文句。",true);
+          setTimeout(()=>{tutStep=3;renderTut();},1200); }
+        else { $("tutKeyTarget").textContent=targets[ti];
+          setMsg("tutMsg","⭕ 成功！ 次は "+targets[ti],true); k.clear(); }
+      }}});
+  }
+  else if(tutStep===3){
+    body.innerHTML="<h3>ステップ4/6 ― 交信の形</h3>"+
+      "<table class='qtable'>"+
+      "<tr><td>CQ</td><td>呼びかけ。「誰か聞いていますか」</td></tr>"+
+      "<tr><td>DE</td><td>「〜より」。自分のコールサインの前に付ける</td></tr>"+
+      "<tr><td>K</td><td>「どうぞ」。送信の最後に付け、相手に渡す</td></tr>"+
+      "<tr><td>RST</td><td>信号レポート。599が最良（了解度・強さ・音調）</td></tr>"+
+      "<tr><td>73</td><td>「さようなら」の親愛の挨拶</td></tr>"+
+      "<tr><td>SK</td><td>交信終了</td></tr></table>"+
+      "<p>基本の流れ： CQ DE （自局） K → 相手が応答 → レポート交換 → 73 SK</p>"+
+      "<button class='btn primary' id='tutNext'>次へ（ミニ交信）</button>";
+    $("tutNext").addEventListener("click",()=>{tutStep=4;renderTut();});
+  }
+  else if(tutStep===4){
+    body.innerHTML="<h3>ステップ5/6 ― ミニ交信</h3><p>本編と同じ流れで、小さな交信を1回やってみよう。まず相手のCQをコピー。</p>"+
+      "<button class='btn primary' id='tutMiniPlay'>▶ 再生</button>"+
+      "<div style='margin-top:10px'><input type='text' class='wide' id='tutMiniInput' placeholder='聞き取った文字'></div>"+
+      "<div style='margin-top:8px'><button class='btn' id='tutMiniCheck'>答え合わせ</button></div><div id='tutMiniTx'></div>";
+    const play=()=>playMorse("CQ DE JA1ABC K",{mode:"en",signal:tutSignal});
+    $("tutMiniPlay").addEventListener("click",play);
+    $("tutMiniCheck").addEventListener("click",()=>{
+      if(!eqText($("tutMiniInput").value,"CQ DE JA1ABC K")){
+        setMsg("tutMsg","コピーが違うようだ。もう一度聞いてみよう。",false); return; }
+      setMsg("tutMsg","コピー成功！ では応答「R 73」を打とう。",true);
+      const tx=$("tutMiniTx");
+      tx.innerHTML="<div id='tutMiniKeyer'></div>";
+      createKeyer($("tutMiniKeyer"),{mode:"en",letterGapUnits:4.5,wordGapUnits:10,onChange:k=>{
+        if(eqText(k.getText(),"R 73")){ setMsg("tutMsg","交信成立！ これが1回の交信の流れだ。",true);
+          setTimeout(()=>{tutStep=5;renderTut();},1300); }}});
+    });
+  }
+  else {
+    state.tutorialDone=true; save(); updateTutorialBtn();
+    body.innerHTML="<h3>ステップ6/6 ― 修了</h3><p>🎉 チュートリアル修了。もう受信も送信もできる。停電の夜が、君を待っている。</p>"+
+      "<div class='choices'><button class='btn primary' id='tutToStory'>第1夜へ進む</button>"+
+      "<button class='btn' id='tutToPractice'>練習モードへ</button></div>";
+    $("tutToStory").addEventListener("click",()=>{ showView("story"); startNight(0); });
+    $("tutToPractice").addEventListener("click",()=>showView("practice"));
+  }
+}
+
+/* ================= Tools: Japanese -> Morse ================= */
+function kataToHira(s){ return s.replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60)); }
+function convertJapanese(text,mode){
+  /* returns {items:[{src,code}], bad:[chars]} */
+  const items=[],bad=[];
+  if(mode==="en"){
+    for(const ch of text.toUpperCase()){
+      if(ch===" "||ch==="　"){ items.push({src:" ",code:"/"}); }
+      else if(MORSE_EN[ch]) items.push({src:ch,code:MORSE_EN[ch]});
+      else if(!bad.includes(ch)) bad.push(ch);
+    }
+    return {items,bad};
+  }
+  const hiraToKata=s=>s.replace(/[ぁ-ん]/g,c=>String.fromCharCode(c.charCodeAt(0)+0x60));
+  for(const raw of text){
+    if(raw===" "||raw==="　"){ items.push({src:" ",play:" ",code:"/"}); continue; }
+    const hira=kataToHira(raw); /* decomposition tables are keyed in hiragana */
+    let base=hira, suffix="";
+    if(DAKUTEN[hira]){ base=DAKUTEN[hira]; suffix="゛"; }
+    else if(HANDAKUTEN[hira]){ base=HANDAKUTEN[hira]; suffix="゜"; }
+    else if(SMALLKANA[hira]){ base=SMALLKANA[hira]; }
+    const kata=hiraToKata(base); /* MORSE_JP is keyed in katakana */
+    if(MORSE_JP[kata]){
+      items.push({src:raw,play:base==="゛"||base==="゜"?base:kata,code:MORSE_JP[kata]});
+      if(suffix) items.push({src:suffix,play:suffix,code:MORSE_JP[suffix]});
+    } else if(!bad.includes(raw)) bad.push(raw);
+  }
+  return {items,bad};
+}
+let convSignal={stop:false};
+function renderConvert(){
+  const mode=$("convMode").value;
+  const {items,bad}=convertJapanese($("convInput").value,mode);
+  $("convWarn").textContent=bad.length?("⚠ 変換できない文字："+bad.join("、")+"（漢字などは変換できません）"):"";
+  $("convChars").innerHTML=items.map((it,i)=>"<span class='conv-char' data-ci='"+i+"'>"+(it.src===" "?"　":it.src)+"</span>").join("");
+  $("convCode").innerHTML=items.map(it=>it.code==="/"?"/":it.code.replace(/\./g,"・").replace(/-/g,"－")).join(" ");
+  return items;
+}
+$("convMode").addEventListener("change",renderConvert);
+$("convInput").addEventListener("input",renderConvert);
+$("convWpm").addEventListener("input",()=>{ $("convWpmLabel").textContent=$("convWpm").value; });
+$("convPlayBtn").addEventListener("click",async()=>{
+  const mode=$("convMode").value, items=renderConvert();
+  convSignal={stop:false};
+  const text=items.map(it=>it.play||it.src).join("");
+  const spans=$("convChars").querySelectorAll(".conv-char");
+  $("convPlayBtn").textContent="再生中…";
+  await playMorse(text,{mode,wpm:parseInt($("convWpm").value,10),signal:convSignal,
+    onChar:(i)=>{ spans.forEach(s=>s.classList.remove("playing"));
+      if(i>=0&&spans[i]) spans[i].classList.add("playing"); }});
+  spans.forEach(s=>s.classList.remove("playing"));
+  $("convPlayBtn").textContent="▶ モールス音で再生";
+});
+$("convStopBtn").addEventListener("click",()=>{ convSignal.stop=true; toneStop(); });
+renderConvert();
+
+/* ================= Tools: Mic receiver ================= */
+let micCtx=null,micStream=null,micRAF=null,micRunning=false;
+let micState=null;
+function micResetDecode(){
+  micState={on:false,onT:0,lastOff:0,chunk:[],text:"",lastFreq:0};
+  $("micDecoded").textContent="（受信中…）"; $("micPattern").textContent="";
+}
+function micFlushLetter(){
+  if(!micState||!micState.chunk.length) return;
+  const mode=$("micMode").value;
+  const ch=decodeChunk(micState.chunk,mode);
+  micState.text+=ch; micState.chunk=[];
+  $("micDecoded").textContent=micState.text||"（受信中…）";
+  $("micPattern").textContent="";
+}
+function micLoop(){
+  if(!micRunning) return;
+  const an=micCtx.analyser, data=new Uint8Array(an.frequencyBinCount);
+  an.getByteFrequencyData(data);
+  const sr=micCtx.ctx.sampleRate, binHz=sr/an.fftSize;
+  let peak=0,peakI=0;
+  for(let i=0;i<data.length;i++){ const f=i*binHz; if(f<250||f>1600) continue;
+    if(data[i]>peak){peak=data[i];peakI=i;} }
+  $("micLevelBar").style.width=Math.min(100,peak/2.55)+"%";
+  const sens=parseInt($("micSens").value,10);
+  const threshold=40+(100-sens)*1.6; /* higher sens -> lower threshold */
+  const isOn=peak>threshold;
+  const now=performance.now();
+  const unit=1200/parseInt($("micWpm").value,10);
+  if(isOn&&!micState.on){ micState.on=true; micState.onT=now;
+    micState.pendingGap=micState.lastOff? now-micState.lastOff:0; }
+  else if(!isOn&&micState.on){ micState.on=false;
+    const dur=now-micState.onT;
+    const el=dur<unit*2?".":"-";
+    micState.chunk.push({el,gap:micState.chunk.length?(micState.pendingGap||0):0});
+    $("micPattern").textContent=micState.chunk.map(e=>e.el).join("");
+    micState.lastOff=now;
+  }
+  if(micState&&!micState.on&&micState.chunk.length&&micState.lastOff){
+    const gap=now-micState.lastOff;
+    if(gap>unit*3.5) micFlushLetter();
+    if(gap>unit*8&&micState.text&&!micState.text.endsWith(" ")){
+      micState.text+=" "; $("micDecoded").textContent=micState.text; }
+  }
+  micRAF=requestAnimationFrame(micLoop);
+}
+$("micWpm").addEventListener("input",()=>{ $("micWpmLabel").textContent=$("micWpm").value; });
+$("micStartBtn").addEventListener("click",async()=>{
+  if(micRunning){
+    micRunning=false; cancelAnimationFrame(micRAF);
+    if(micStream) micStream.getTracks().forEach(t=>t.stop());
+    $("micStartBtn").textContent="🎤 マイクで受信開始";
+    setMsg("micMsg","受信を停止した。",true); return;
+  }
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    setMsg("micMsg","このブラウザはマイク取得（getUserMedia）に対応していません。HTTPS環境のモダンブラウザで開いてください。",false); return; }
+  try{
+    micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  }catch(err){
+    setMsg("micMsg","マイクの許可が得られませんでした。ブラウザの設定でマイクを許可してから、もう一度お試しください。（音声は端末内だけで処理されます）",false); return; }
+  const ctx=ac();
+  const src=ctx.createMediaStreamSource(micStream);
+  const an=ctx.createAnalyser(); an.fftSize=4096;
+  src.connect(an);
+  micCtx={analyser:an,ctx};
+  micResetDecode(); micRunning=true;
+  $("micStartBtn").textContent="■ 受信を停止";
+  setMsg("micMsg","受信中… モールス音をマイクに聞かせてください。",true);
+  micLoop();
+});
+$("micCopyBtn").addEventListener("click",()=>{
+  const t=micState?micState.text:"";
+  if(!t){ setMsg("micMsg","コピーする結果がまだありません。",false); return; }
+  if(navigator.clipboard) navigator.clipboard.writeText(t).then(()=>setMsg("micMsg","復号結果をコピーした。",true));
+});
+$("micClearBtn").addEventListener("click",()=>{ micResetDecode(); setMsg("micMsg","",true); });
+
+/* ================= Init ================= */
+lcd(state.tutorialDone?"おかえり。バンドは静かだ。":"初めての交信の前に、チュートリアルがおすすめだ。");
+if(!state.tutorialDone){ showView("tutorial"); startTutorial(); }
+</script>
+</body>
+</html>
